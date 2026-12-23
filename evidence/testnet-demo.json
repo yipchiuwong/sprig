@@ -1,0 +1,49 @@
+{
+  "contract": "CDQCWYBATV25JB4PCGGPDJTMJDAC4JV7C4EEUXFROYKRXXSFPMRGHDDS",
+  "evidence": [
+    {
+      "step": "treasury contract deployed",
+      "transaction": "b81421e397f231a8da5ba991c0968bcf2058d9e3bd72470980927c381ff5df73"
+    },
+    {
+      "step": "100 XLM deposited",
+      "transaction": "a28ab868d17c61ef6bc7429c3e9b95b742d44b6bf50b4297f38820cc1cbd8315"
+    },
+    {
+      "step": "owner grants lead: 10 XLM/day, 2 XLM per payment, only at this shop",
+      "transaction": "2f8e80ec1ff55b721f6b2d52bdbdc2e42cb3bd62b5ae54dd3995e14ac68acf31"
+    },
+    {
+      "step": "lead delegates 3 XLM to data",
+      "transaction": "892df64419d70db580fd9f341b8c704bd1139b88245437b6a14b848092f6061a"
+    },
+    {
+      "step": "data delegates 1.2 XLM to scraper",
+      "transaction": "597ad03b9e5c025c4697c3f4a3ee221d287d96d50c28134ad82abf6579a4ddeb"
+    },
+    {
+      "step": "scraper buys /page",
+      "transaction": "599ac7dcd06cb2c995e2183f5c278b54c19dc0211ce3918bab4f6d4742249372"
+    },
+    {
+      "step": "scraper buys /page",
+      "transaction": "2c55375b9e454d40e26ef1abe59489539a269b3e5b2c2ebec0148762f25f44e1"
+    },
+    {
+      "step": "lead revokes data",
+      "transaction": "8078c26a5709bcb8042526e4ab81a8a4f27974c6bede25b671d4d62067393f27"
+    },
+    {
+      "step": "scraper's already signed payment is submitted by the shop and FAILS on-chain",
+      "transaction": "b69c641bdf79c68706cfa04669e077db74d1e5431833c93b17f6bfe6201206d2"
+    },
+    {
+      "step": "lead buys /page",
+      "transaction": "b678545f3850a1deebb9156ea4b912a5d455f96b8d3a800a5a3ccf8e1b3c8e98"
+    },
+    {
+      "step": "owner withdraws the remaining 98.5 XLM",
+      "transaction": "a668c0bbef92bf0fe80ee064fd5736f1cf0f3d33dc4391b326c3f80523dc93d9"
+    }
+  ]
+}

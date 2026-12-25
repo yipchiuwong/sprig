@@ -32,5 +32,20 @@
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
     "typescript": "^7.1.2"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yipchiuwong/sprig.git"
+  },
+  "homepage": "https://github.com/yipchiuwong/sprig#readme",
+  "bugs": "https://github.com/yipchiuwong/sprig/issues",
+  "keywords": [
+    "stellar",
+    "soroban",
+    "x402",
+    "mcp",
+    "ai-agents",
+    "smart-account",
+    "spending-limits"
+  ]
 }

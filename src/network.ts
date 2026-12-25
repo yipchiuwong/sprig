@@ -37,10 +37,22 @@ export async function createFundedAccount(): Promise<Keypair> {
 }
 
 /** "1.5" -> 15000000n */
+/** Largest amount the contract's i128 fields can hold. */
+const MAX_UNITS = 2n ** 127n - 1n;
+
 export function toUnits(amount: string): bigint {
   const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(amount);
   if (!match) throw new Error(`Invalid amount "${amount}": use a positive number with up to 7 decimals.`);
-  return BigInt(match[1]! + (match[2] ?? "").padEnd(DECIMALS, "0"));
+  const units = BigInt(match[1]! + (match[2] ?? "").padEnd(DECIMALS, "0"));
+  if (units > MAX_UNITS) throw new Error(`Invalid amount "${amount}": too large.`);
+  return units;
+}
+
+/** Like {@link toUnits}, but rejects zero: limits, caps and payments must be positive. */
+export function toPositiveUnits(amount: string, what = "amount"): bigint {
+  const units = toUnits(amount);
+  if (units <= 0n) throw new Error(`Invalid ${what} "${amount}": must be more than zero.`);
+  return units;
 }
 
 /** 15000000n -> "1.5" */

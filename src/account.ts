@@ -3,7 +3,7 @@ import { Keypair, Operation, StrKey, TransactionBuilder, hash } from "@stellar/s
 import { AssembledTransaction, Client, type Result } from "@stellar/stellar-sdk/contract";
 import { DeniedError, denialCode } from "./denial.ts";
 import { PASSPHRASE, XLM, server, txOptions } from "./network.ts";
-import { agentSigner } from "./signer.ts";
+import { agentSigner, callOf } from "./signer.ts";
 
 const WASM_PATH = new URL("../wasm/sprig_account.wasm", import.meta.url);
 
@@ -63,6 +63,7 @@ interface Methods {
   token: () => Promise<AssembledTransaction<string>>;
   budget: Call<{ key: Uint8Array }, Result<ContractBudget>>;
   available: Call<{ key: Uint8Array }, Result<bigint>>;
+  keep_alive: Call<{ key: Uint8Array }, Result<void>>;
 }
 
 /**
@@ -157,6 +158,19 @@ export class SprigAccount {
     return result.unwrap();
   }
 
+  /**
+   * Anyone: extend the storage lifetime of the account and `key`'s ancestry,
+   * so long-lived budgets are not archived. Payments never do this
+   * themselves (the rent charge could break a facilitator's fee cap).
+   */
+  async keepAlive(key: string): Promise<string> {
+    const tx = await this.#client.keep_alive({ key: rawKey(key) });
+    tx.result.unwrap();
+    // Extending storage writes no data, so the SDK takes it for a read
+    // unless forced; without this the transaction is never sent.
+    return submit(tx, true);
+  }
+
   /** Turns a refusal found in `simulation` into an error stating the reason. */
   denial(simulation: AssembledTransaction<unknown>["simulation"]): DeniedError | undefined {
     const code = denialCode(simulation, this.address);
@@ -168,7 +182,7 @@ export class SprigAccount {
   /** Submits a call that the account itself must authorize, signed by `agent`. */
   async #submitAs<T>(agent: Keypair, tx: AssembledTransaction<Result<T>>): Promise<string> {
     tx.result.unwrap(); // Surface contract errors before asking for a signature.
-    await tx.signAuthEntries(agentSigner(this.address, agent));
+    await tx.signAuthEntries(agentSigner(this.address, agent, callOf(tx)));
     // Simulate again so the resources include signature and policy checks.
     await tx.simulate();
     const denial = this.denial(tx.simulation);
@@ -177,8 +191,8 @@ export class SprigAccount {
   }
 }
 
-async function submit(tx: AssembledTransaction<unknown>): Promise<string> {
-  const sent = await tx.signAndSend();
+async function submit(tx: AssembledTransaction<unknown>, force = false): Promise<string> {
+  const sent = await tx.signAndSend({ force });
   if (sent.getTransactionResponse?.status !== "SUCCESS") {
     throw new Error(`Transaction ${hashOf(sent)} failed`);
   }
@@ -186,7 +200,9 @@ async function submit(tx: AssembledTransaction<unknown>): Promise<string> {
 }
 
 function hashOf(sent: { sendTransactionResponse?: { hash: string } }): string {
-  return sent.sendTransactionResponse!.hash;
+  const hash = sent.sendTransactionResponse?.hash;
+  if (!hash) throw new Error("Transaction was sent but no hash came back");
+  return hash;
 }
 
 /** Uploads the contract code. Harmless if it is already on the network. */
@@ -210,6 +226,22 @@ function rawKey(publicKey: string): Uint8Array {
 }
 
 function encodeTerms({ limit, maxPayment, lifetime, period = 0, payees = [] }: Terms): ContractTerms {
+  // Fail here with a readable message instead of paying a fee for the
+  // contract to reject the same terms with InvalidTerms.
+  if (limit <= 0n) throw new Error("Budget limit must be more than zero.");
+  if (maxPayment <= 0n) throw new Error("Per-payment cap must be more than zero.");
+  if (!Number.isSafeInteger(lifetime) || lifetime < 1) {
+    throw new Error("Budget lifetime must be at least 1 second.");
+  }
+  if (!Number.isSafeInteger(period) || period < 0) {
+    throw new Error("Budget period must be zero (never resets) or a positive number of seconds.");
+  }
+  if (payees.length > 10) throw new Error("At most 10 payees per budget.");
+  for (const payee of payees) {
+    if (!StrKey.isValidEd25519PublicKey(payee) && !StrKey.isValidContract(payee)) {
+      throw new Error(`Invalid payee address "${payee}".`);
+    }
+  }
   return {
     limit,
     max_payment: maxPayment,

@@ -4,7 +4,7 @@ import { SimulationFailedError } from "@x402/stellar";
 import { ExactStellarScheme } from "@x402/stellar/exact/client";
 import type { SprigAccount } from "./account.ts";
 import { NETWORK, RPC_URL } from "./network.ts";
-import { agentSigner, callOf, transferCall } from "./signer.ts";
+import { agentSigner } from "./signer.ts";
 import { type Transfer, buildTransfer } from "./transfer.ts";
 
 type Scheme = ExactStellarScheme;
@@ -15,8 +15,9 @@ class SprigScheme extends ExactStellarScheme {
   readonly #agent: Keypair;
 
   constructor(account: SprigAccount, agent: Keypair) {
-    // Never used to sign: every payment gets a signer bound to its own terms.
-    super({ address: account.address, signAuthEntry: () => Promise.reject(new Error("Unbound signer")) });
+    super(agentSigner(account.address, agent, { kind: "pay", token: account.token }), {
+      url: RPC_URL,
+    });
     this.#account = account;
     this.#agent = agent;
   }
@@ -24,13 +25,12 @@ class SprigScheme extends ExactStellarScheme {
   override async createPaymentPayload(
     ...[version, requirements]: Parameters<Scheme["createPaymentPayload"]>
   ): ReturnType<Scheme["createPaymentPayload"]> {
-    const { asset: token, payTo: to, amount } = requirements;
-    const transfer = { token, from: this.#account.address, to, amount: BigInt(amount) };
     try {
-      const signer = agentSigner(this.#account.address, this.#agent, transferCall(transfer));
-      return await new ExactStellarScheme(signer, { url: RPC_URL }).createPaymentPayload(version, requirements);
+      return await super.createPaymentPayload(version, requirements);
     } catch (error) {
       if (!(error instanceof SimulationFailedError)) throw error;
+      const { asset: token, payTo: to, amount } = requirements;
+      const transfer = { token, from: this.#account.address, to, amount: BigInt(amount) };
       // Explaining must never mask the original failure.
       throw (await this.#explain(transfer).catch(() => undefined)) ?? error;
     }
@@ -39,7 +39,12 @@ class SprigScheme extends ExactStellarScheme {
   /** Repeats the failed simulation, because x402 discards its diagnostics. */
   async #explain(transfer: Transfer) {
     const tx = await buildTransfer(transfer);
-    await tx.signAuthEntries(agentSigner(this.#account.address, this.#agent, callOf(tx)));
+    await tx.signAuthEntries(
+      agentSigner(this.#account.address, this.#agent, {
+        kind: "pay",
+        token: this.#account.token,
+      }),
+    );
     await tx.simulate();
     return this.#account.denial(tx.simulation);
   }
@@ -52,13 +57,6 @@ export function payingFetch(account: SprigAccount, agent: Keypair): typeof fetch
     // x402 clients only pay in USDC unless told otherwise. How much may be spent
     // is up to the contract.
     spendControls: { allowedAssets: [{ network: NETWORK, asset: account.token }] },
-    // Sellers may list USDC first; the account can only pay in its own token,
-    // so pick that offer instead of the client's default first choice.
-    paymentRequirementsSelector: (_version, offers) => {
-      const offer = offers.find(({ asset }) => asset === account.token);
-      if (!offer) throw new Error(`The seller does not accept the treasury's token (${account.token}).`);
-      return offer;
-    },
   });
 }
 

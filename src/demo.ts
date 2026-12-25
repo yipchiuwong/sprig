@@ -14,7 +14,7 @@ import { STATE_DIR, writePrivate } from "./keys.ts";
 import { XLM, contractUrl, createFundedAccount, fromUnits, server, toUnits, txUrl } from "./network.ts";
 import { payingFetch, paymentHash } from "./pay.ts";
 import { startSeller } from "./seller.ts";
-import { agentSigner, callOf } from "./signer.ts";
+import { agentSigner } from "./signer.ts";
 import { buildTransfer } from "./transfer.ts";
 
 const HOUR = 3600;
@@ -44,11 +44,7 @@ const deposit = await buildTransfer(
   { token: XLM, from: owner.publicKey(), to: treasury.address, amount: toUnits("100") },
   owner,
 );
-const deposited = await deposit.signAndSend();
-if (deposited.getTransactionResponse?.status !== "SUCCESS") {
-  throw new Error("The deposit failed; the treasury is empty.");
-}
-record("100 XLM deposited", deposited.sendTransactionResponse!.hash);
+record("100 XLM deposited", (await deposit.signAndSend()).sendTransactionResponse!.hash);
 record(
   "owner grants lead: 10 XLM/day, 2 XLM per payment, only at this shop",
   await treasury.grant(
@@ -96,7 +92,9 @@ async function signSmallPayment(agent: Keypair) {
     { token: XLM, from: account.address, to: shop.publicKey(), amount: toUnits("0.1") },
     shop,
   );
-  await payment.signAuthEntries(agentSigner(account.address, agent, callOf(payment)));
+  await payment.signAuthEntries(
+    agentSigner(account.address, agent, { kind: "pay", token: account.token }),
+  );
   await payment.simulate();
   return payment;
 }
